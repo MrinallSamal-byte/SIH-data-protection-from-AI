@@ -1,0 +1,4 @@
+# Stage 1 — LLM Gateway (adds to Stage 0 deps)
+litellm==1.83.7
+pyyaml==6.0.3
+# (fastapi, uvicorn, httpx, pydantic, pytest already in Stage 0)

@@ -1,0 +1,16 @@
+# Stage 0 — Detection Service
+# All licenses: MIT or BSD (permissive, commercial use allowed)
+fastapi==0.138.1
+uvicorn[standard]==0.49.0
+presidio_analyzer==2.2.359
+presidio_anonymizer==2.2.362
+spacy==3.8.13
+# spacy model: run once after install:
+#   python -m spacy download en_core_web_sm
+datasketch==1.10.0
+pydantic==2.13.4
+python-dotenv==1.2.2
+# test
+pytest==9.1.1
+pytest-asyncio==1.4.0
+httpx==0.28.1

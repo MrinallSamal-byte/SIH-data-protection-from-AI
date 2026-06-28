@@ -1,0 +1,23 @@
+# LiteLLM model registry — referenced by the gateway
+# Models available via the DLP gateway:
+
+model_list:
+  - model_name: gpt-4o
+    litellm_params:
+      model: openai/gpt-4o
+      api_key: env/OPENAI_API_KEY
+
+  - model_name: gpt-4o-mini
+    litellm_params:
+      model: openai/gpt-4o-mini
+      api_key: env/OPENAI_API_KEY
+
+  - model_name: ollama-llama3
+    litellm_params:
+      model: ollama/llama3.2
+      api_base: env/OLLAMA_BASE_URL
+
+# Detection service
+dlp:
+  detection_url: "http://localhost:8000"
+  token_map_ttl: 300   # seconds

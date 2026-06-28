@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %} — Dashboard{% endblock %}
+
+{% block content %}
+<div class="row">
+  <div class="col">
+    <section>
+      <h2>Index Status</h2>
+      <div id="status-box"
+           hx-get="/fragment/status"
+           hx-trigger="load, every 10s"
+           hx-swap="innerHTML">Loading...</div>
+    </section>
+
+    <section>
+      <h2>Crown Jewels</h2>
+      <ul id="crown-list">
+        {% for term in crown_terms %}
+        <li>
+          <code>{{ term }}</code>
+          <form hx-delete="/api/crown/{{ term | urlencode }}"
+                hx-target="#crown-list" hx-swap="outerHTML">
+            <button type="submit">x</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      <form hx-post="/api/crown"
+            hx-target="#crown-list" hx-swap="outerHTML">
+        <input type="text" name="term" placeholder="new term" required>
+        <button type="submit">Add</button>
+      </form>
+    </section>
+
+    <section>
+      <h2>Role Overrides</h2>
+      <table>
+        <thead><tr><th>Role</th><th>From</th><th>To</th><th></th></tr></thead>
+        <tbody id="role-table">
+          {% for role, overrides in role_overrides.items() %}
+            {% for from_d, to_d in overrides.items() %}
+            <tr>
+              <td>{{ role }}</td>
+              <td><span class="badge {{ from_d }}">{{ from_d }}</span></td>
+              <td><span class="badge {{ to_d }}">{{ to_d }}</span></td>
+              <td>
+                <form hx-delete="/api/roles/{{ role }}/{{ from_d }}"
+                      hx-target="#role-table" hx-swap="outerHTML">
+                  <button type="submit">x</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          {% else %}
+          <tr><td colspan="4"><em>No overrides configured</em></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <form hx-post="/api/roles"
+            hx-target="#role-table" hx-swap="outerHTML" style="margin-top:0.5rem">
+        <input type="text" name="role" placeholder="role name" required>
+        <select name="from_decision">
+          <option>REDACT</option><option>JUSTIFY</option><option>WARN</option>
+        </select>
+        &rarr;
+        <select name="to_decision">
+          <option>ALLOW</option><option>WARN</option><option>JUSTIFY</option><option>REDACT</option>
+        </select>
+        <button type="submit">Add</button>
+      </form>
+    </section>
+  </div>
+
+  <div class="col">
+    <section>
+      <h2>Live Event Feed</h2>
+      <div id="event-feed"
+           hx-get="/fragment/events"
+           hx-trigger="load, every 5s"
+           hx-swap="innerHTML">Loading...</div>
+    </section>
+  </div>
+</div>
+{% endblock %}
