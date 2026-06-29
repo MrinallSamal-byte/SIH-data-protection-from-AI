@@ -14,3 +14,4 @@
 - 2026-08-05: Kept things short today: just a review pass and a note for next time.
 - 2026-09-29: Quick planning pass: broke the next bit of work into smaller steps.
 - 2026-12-31: noted one small fix to try at the start of next session.
+- 2026-06-29: Short session today: reviewed pending tweaks and kept the scope small.
