@@ -38,3 +38,18 @@ def test_plain_prose_not_flagged():
 def test_sql_not_flagged():
     results = detect_similar("SELECT id, name FROM users WHERE active = true LIMIT 100;")
     assert results == []
+
+
+# ── Graceful degradation without datasketch ────────────────────────────────────
+# datasketch (and its scipy dependency) is intentionally excluded from the
+# Vercel deployment's dependency list to stay under the platform's function
+# size cap — see pyproject.toml. This must degrade to a no-op, not crash the
+# whole detection service at import time.
+
+def test_detect_similar_is_noop_without_datasketch(monkeypatch):
+    import detection.app.similarity as sim
+
+    monkeypatch.setattr(sim, "_HAS_DATASKETCH", False)
+    monkeypatch.setattr(sim, "_lsh", None)
+    sim.add_to_corpus("k", PROTECTED_SNIPPET)  # must not raise
+    assert sim.detect_similar(RENAMED_SNIPPET) == []

@@ -70,9 +70,20 @@ function; `vercel.json` rewrites every path to it. That wrapper combines the
 existing detection, gateway, ingestion, and admin routes into one ASGI app for
 Vercel, while the Docker Compose setup still runs them as four separate
 services. `pyproject.toml` has a real PEP 621 `[project]` table (name,
-`requires-python`, `dependencies` mirroring `requirements.txt`) so Vercel's
-`uv lock` step can resolve dependencies — keep both files in sync if you add
-a package.
+`requires-python`, `dependencies`) so Vercel's `uv lock` step can resolve
+dependencies.
+
+**This dependency list is deliberately smaller than `requirements.txt`** —
+Vercel's Python functions have a hard 500MB bundle cap. `datasketch` is
+excluded (it pulls in `scipy`, ~100MB+, almost entirely for one
+`MinHashLSHEnsemble` call); `detection/app/similarity.py` degrades to a no-op
+when it's missing instead of crashing, so **proprietary-code similarity
+detection is disabled on the Vercel deployment** — crown jewels, secrets, and
+PII/Aadhaar/PAN/GSTIN detection are unaffected. `presidio-anonymizer` is
+removed everywhere (also dropped from `requirements.txt`) since nothing
+actually imports it. If you add a new dependency, check its installed size
+before adding it to `pyproject.toml`'s list — Docker has no such limit, so
+`requirements.txt` can stay more complete.
 
 Set these Vercel environment variables before exposing a production deployment:
 - `INTERNAL_API_KEY`: shared service-to-service key for `/internal/*` routes

@@ -1,11 +1,26 @@
+from __future__ import annotations
+
 import io
 import keyword
+import logging
 import re
 import tokenize as _tokenize
 
-from datasketch import MinHash, MinHashLSHEnsemble
-
 from .models import Finding
+
+log = logging.getLogger(__name__)
+
+try:
+    from datasketch import MinHash, MinHashLSHEnsemble
+    _HAS_DATASKETCH = True
+except ImportError:  # pragma: no cover
+    # datasketch pulls in scipy (~100MB+), which alone can blow past a
+    # constrained serverless function's bundle size limit. It's dropped from
+    # the Vercel deployment's dependency list for exactly that reason — Docker
+    # keeps it. Proprietary-code similarity detection becomes a no-op instead
+    # of crashing the whole detection service at import time.
+    log.warning("datasketch not installed — proprietary-code similarity detection disabled")
+    _HAS_DATASKETCH = False
 
 _NUM_PERM = 128
 _THRESHOLD = 0.3   # containment: 30% of abstract shingles overlap
@@ -65,6 +80,8 @@ def _minhash(sh: set[str]) -> MinHash:
 
 def _rebuild() -> None:
     global _lsh
+    if not _HAS_DATASKETCH:
+        return
     entries = []
     for key, text in _corpus:
         sh = _shingles(_normalize(text))

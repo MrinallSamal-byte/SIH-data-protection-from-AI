@@ -2,8 +2,19 @@
 name = "genai-dlp"
 version = "1.0.0"
 requires-python = ">=3.11,<3.13"
-# Keep in sync with requirements.txt (Docker installs from that file directly;
-# Vercel's Python builder resolves dependencies from this table via `uv lock`).
+# Vercel's Python function bundle has a hard 500MB cap, so this list is
+# intentionally NOT identical to requirements.txt (Docker has no such limit):
+#   - datasketch is dropped: it pulls in scipy (~100MB+) almost entirely for
+#     one MinHashLSHEnsemble call. detection/app/similarity.py degrades to a
+#     no-op (proprietary-code similarity detection disabled) when it's
+#     missing, rather than crashing. Docker keeps full functionality.
+#   - presidio-anonymizer is dropped everywhere (also removed from
+#     requirements.txt) — grepped the whole codebase, nothing imports it;
+#     redaction is handled by gateway/app/tokenizer.py instead.
+#   - pytest/pytest-asyncio are test-only and have no reason to ship in the
+#     deployed function; see requires-python group below if you need them
+#     via `uv sync --group dev`.
+# Otherwise keep this in sync with requirements.txt.
 dependencies = [
     "fastapi==0.138.1",
     "uvicorn[standard]==0.49.0",
@@ -11,15 +22,17 @@ dependencies = [
     "Jinja2==3.1.6",
     "python-dotenv==1.0.1",
     "presidio-analyzer==2.2.359",
-    "presidio-anonymizer==2.2.362",
     "spacy==3.8.13",
     "phonenumbers==9.0.33",
-    "datasketch==1.10.0",
     "tree-sitter==0.25.2",
     "tree-sitter-python==0.25.0",
     "litellm==1.83.7",
     "httpx==0.28.1",
     "pyyaml==6.0.3",
+]
+
+[dependency-groups]
+dev = [
     "pytest==9.1.1",
     "pytest-asyncio==1.4.0",
 ]
