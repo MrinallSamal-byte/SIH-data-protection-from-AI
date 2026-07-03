@@ -24,6 +24,11 @@ services:
     environment:
       PORT: "8001"
       DETECTION_URL: "http://detection:8000"
+      # Points at the bundled `ollama` service below, not the .env.example
+      # default of localhost:11434 — "localhost" inside this container means
+      # this container, not a sibling one. Override in .env's OLLAMA_BASE_URL
+      # only matters for non-Docker runs; this always wins under Compose.
+      OLLAMA_BASE_URL: "http://ollama:11434"
     ports:
       - "8001:8001"
     depends_on:
@@ -39,6 +44,7 @@ services:
     environment:
       PORT: "8002"
       DETECTION_URL: "http://detection:8000"
+      OLLAMA_BASE_URL: "http://ollama:11434"  # only used if SCRUBBER_ENABLED=true
       REPO_ROOT: "/repo"
     ports:
       - "8002:8002"
@@ -56,10 +62,18 @@ services:
     env_file: .env
     environment:
       PORT: "8003"
+      DETECTION_URL: "http://detection:8000"
+      GATEWAY_URL: "http://gateway:8001"
+      INGESTION_URL: "http://ingestion:8002"
     ports:
       - "8003:8003"
     depends_on:
-      - detection
+      detection:
+        condition: service_healthy
+      gateway:
+        condition: service_started
+      ingestion:
+        condition: service_started
 
   ollama:
     image: ollama/ollama:latest

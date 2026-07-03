@@ -82,3 +82,58 @@ def test_readme_documents_bypasses():
     # Must document bypass limitations per spec
     assert "bypass" in readme.lower() or "Bypass" in readme
     assert any(w in readme for w in ["BYOD", "unmanaged", "Unmanaged", "mobile", "Mobile"])
+
+
+def test_prevent_default_called_before_async_check():
+    """Regression: preventDefault()/stopImmediatePropagation() must happen
+    BEFORE the awaited checkText() call inside handleBeforeSubmit, not after —
+    an async listener doesn't pause event dispatch, so blocking only after an
+    await resolves is too late to stop the page's own submit handling."""
+    content = (EXT / "content.js").read_text(encoding="utf-8")
+    start = content.index("async function handleBeforeSubmit")
+    end = content.index("\nfunction resubmit")
+    body = content[start:end]
+
+    prevent_idx = body.index("event.preventDefault()")
+    stop_idx = body.index("event.stopImmediatePropagation()")
+    await_idx = body.index("await checkText(text)")
+
+    assert prevent_idx < await_idx, "preventDefault() must run before the async check"
+    assert stop_idx < await_idx, "stopImmediatePropagation() must run before the async check"
+
+
+def test_click_listener_intercepts_send_button():
+    """Click-to-send (mouse, no Enter) must also be intercepted — React SPAs
+    often wire Send to onClick rather than a native submit event."""
+    content = (EXT / "content.js").read_text(encoding="utf-8")
+    assert "getSendButton" in content
+    assert '"click"' in content or "'click'" in content
+
+
+def test_resubmit_replays_approved_action():
+    """After an ALLOW/WARN/JUSTIFY verdict, the extension must actually let
+    the original action through (not just block forever)."""
+    content = (EXT / "content.js").read_text(encoding="utf-8")
+    assert "function resubmit" in content
+    assert "_bypassing" in content
+
+
+def test_detection_url_is_configurable_via_storage():
+    """DETECTION_URL must be overridable via chrome.storage (not just a
+    hardcoded constant) so it can be centrally configured for a fleet rollout."""
+    bg = (EXT / "background.js").read_text()
+    content = (EXT / "content.js").read_text(encoding="utf-8")
+    assert "detectionUrl" in bg
+    assert "chrome.storage.sync.set" in bg
+    assert "GET_CONFIG" in content
+    assert "DETECTION_URL = cfg.detectionUrl" in content or "cfg.detectionUrl" in content
+
+
+def test_popup_shows_detection_reachability():
+    """The popup must surface whether the detection service is actually
+    reachable — content.js fails open silently, so this is the only visible
+    signal a user has that protection has lapsed."""
+    popup_html = (EXT / "popup.html").read_text()
+    popup_js = (EXT / "popup.js").read_text()
+    assert 'id="detectionDot"' in popup_html
+    assert "checkDetectionReachable" in popup_js

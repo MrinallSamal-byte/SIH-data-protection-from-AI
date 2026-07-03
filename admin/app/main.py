@@ -1,28 +1,99 @@
 """
 Admin UI — FastAPI + HTMX.
-Runs on port 8002 (ADMIN_PORT env var).
-Imports directly from detection/gateway modules (same process in dev).
+Runs on port 8003 (ADMIN_PORT is not a real env var; docker-compose sets PORT).
+Talks to detection/gateway/ingestion over real HTTP to their respective
+internal/status endpoints — NOT Python imports — so writes reach the actual
+running services in a multi-container deployment.
 """
 from __future__ import annotations
 
+import logging
+import os
+import secrets as _secrets
 from pathlib import Path
 from urllib.parse import unquote
 
-from fastapi import FastAPI, Form, Request
+import httpx
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 
-from detection.app.crown import reload_terms, get_crown_terms
-from detection.app.policy import (
-    set_role_override, remove_role_override, get_role_overrides
-)
-from gateway.app.audit import get_recent_events
-from ingestion.app.indexer import index_status
+log = logging.getLogger(__name__)
+
+DETECTION_URL = os.environ.get("DETECTION_URL", "http://localhost:8000")
+GATEWAY_URL = os.environ.get("GATEWAY_URL", "http://localhost:8001")
+INGESTION_URL = os.environ.get("INGESTION_URL", "http://localhost:8002")
+INTERNAL_API_KEY = os.environ.get("INTERNAL_API_KEY", "")
+ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "")
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
+
+_INTERNAL_HEADERS = {"X-Internal-Key": INTERNAL_API_KEY} if INTERNAL_API_KEY else {}
+_security = HTTPBasic(auto_error=False)
+
+
+def require_admin_auth(credentials: HTTPBasicCredentials | None = Depends(_security)) -> None:
+    """HTTP Basic auth for the whole admin UI. Open access (no auth) when both
+    ADMIN_USERNAME and ADMIN_PASSWORD are unset — fine for local/dev only."""
+    if not ADMIN_USERNAME and not ADMIN_PASSWORD:
+        return
+    ok = (
+        credentials is not None
+        and _secrets.compare_digest(credentials.username, ADMIN_USERNAME)
+        and _secrets.compare_digest(credentials.password, ADMIN_PASSWORD)
+    )
+    if not ok:
+        raise HTTPException(status_code=401, detail="Unauthorized", headers={"WWW-Authenticate": "Basic"})
+
+
+def _call(method: str, base_url: str, path: str, default, **kwargs):
+    """Call an internal/status endpoint on another service. Degrades to
+    `default` (rather than a hard 500) if that service is unreachable."""
+    try:
+        with httpx.Client(timeout=10) as client:
+            resp = client.request(method, f"{base_url}{path}", headers=_INTERNAL_HEADERS, **kwargs)
+            resp.raise_for_status()
+            return resp.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        log.warning("Call to %s%s failed: %s", base_url, path, exc)
+        return default
+
+
+def get_crown_terms() -> list[str]:
+    return _call("GET", DETECTION_URL, "/internal/crown-jewels", {"terms": []})["terms"]
+
+
+def reload_terms(terms: list[str]) -> None:
+    _call("PUT", DETECTION_URL, "/internal/crown-jewels", {}, json={"terms": terms})
+
+
+def get_role_overrides() -> dict:
+    return _call("GET", DETECTION_URL, "/internal/role-overrides", {"overrides": {}})["overrides"]
+
+
+def set_role_override(role: str, from_decision: str, to_decision: str) -> None:
+    _call(
+        "POST", DETECTION_URL, "/internal/role-overrides", {},
+        json={"role": role, "from_decision": from_decision, "to_decision": to_decision},
+    )
+
+
+def remove_role_override(role: str, from_decision: str) -> None:
+    _call("DELETE", DETECTION_URL, f"/internal/role-overrides/{role}/{from_decision}", {})
+
+
+def get_recent_events(n: int = 50) -> list[dict]:
+    return _call("GET", GATEWAY_URL, f"/internal/audit-events?n={n}", {"events": []})["events"]
+
+
+def index_status() -> dict:
+    return _call("GET", INGESTION_URL, "/status", {"total_chunks": 0})
+
 
 _TEMPLATES_DIR = Path(__file__).parent / "templates"
 templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
 
-app = FastAPI(title="DLP Admin UI")
+app = FastAPI(title="DLP Admin UI", dependencies=[Depends(require_admin_auth)])
 
 
 @app.get("/", response_class=HTMLResponse)

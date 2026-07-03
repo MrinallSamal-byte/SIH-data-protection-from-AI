@@ -28,21 +28,21 @@ class WebhookPayload(BaseModel):
 
 
 @app.post("/ingest")
-def ingest(req: IngestRequest):
+async def ingest(req: IngestRequest):
     root = Path(req.root) if req.root else _DEFAULT_ROOT
     if not root.exists():
         raise HTTPException(400, f"Root not found: {root}")
-    stats = ingest_repo(root)
+    stats = await ingest_repo(root)
     log.info("Ingestion complete: %s", stats)
     return stats
 
 
 @app.post("/webhook")
-def webhook(payload: WebhookPayload):
+async def webhook(payload: WebhookPayload):
     root = Path(payload.root) if payload.root else _DEFAULT_ROOT
     results = []
     for rel in payload.changed_files:
-        result = ingest_file(root, rel)
+        result = await ingest_file(root, rel)
         results.append({"file": rel, **result})
     return {"updated": results}
 

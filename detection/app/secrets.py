@@ -7,6 +7,12 @@ from .models import Finding
 _PATTERNS: list[tuple[str, re.Pattern, str]] = [
     ("AWS_ACCESS_KEY", re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "HIGH"),
     ("GITHUB_TOKEN", re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{36,255}\b"), "HIGH"),
+    ("SLACK_TOKEN", re.compile(r"\bxox[baprs]-[0-9A-Za-z-]{10,48}\b"), "HIGH"),
+    ("STRIPE_KEY", re.compile(r"\b[sp]k_live_[0-9a-zA-Z]{24,}\b"), "HIGH"),
+    ("GOOGLE_API_KEY", re.compile(r"\bAIza[0-9A-Za-z_\-]{35}\b"), "HIGH"),
+    ("TWILIO_SID", re.compile(r"\bAC[a-f0-9]{32}\b"), "HIGH"),
+    ("SENDGRID_KEY", re.compile(r"\bSG\.[A-Za-z0-9_\-]{22}\.[A-Za-z0-9_\-]{43}\b"), "HIGH"),
+    ("NPM_TOKEN", re.compile(r"\bnpm_[A-Za-z0-9]{36}\b"), "HIGH"),
     ("JWT", re.compile(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b"), "MEDIUM"),
     ("PEM_KEY", re.compile(r"-----BEGIN (?:RSA |EC |DSA )?PRIVATE KEY-----"), "HIGH"),
     (
@@ -42,7 +48,10 @@ def detect_secrets(text: str) -> list[Finding]:
 
     flagged = [(f.span[0], f.span[1]) for f in findings]
     for m in re.finditer(r"[A-Za-z0-9+/=_\-]{20,}", text):
-        if any(s <= m.start() < e for s, e in flagged):
+        # Skip if this candidate overlaps ANY already-flagged span at all (not
+        # just when its start falls inside one) — otherwise a long high-entropy
+        # run that starts a few chars before a named match still double-counts.
+        if any(m.start() < e and s < m.end() for s, e in flagged):
             continue
         ent = _entropy(m.group())
         if ent > _ENTROPY_THRESHOLD:

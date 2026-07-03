@@ -2,16 +2,26 @@
  * MAIN-world content script — injected on allowed AI sites.
  *
  * Hooks the prompt-send path to call the local detection service before the
- * prompt is submitted. On a finding, blocks submission and shows a coaching banner.
+ * prompt is submitted. On a finding, blocks submission and shows a coaching
+ * banner; otherwise lets the original send action through.
  *
- * Strategy: intercept the textarea keydown (Enter/Shift+Enter) and form submit,
- * extract the current prompt text, POST to /detect, then conditionally allow.
+ * Strategy: intercept keydown (Enter/Shift+Enter), the native form submit
+ * event, AND a click on the send button — block synchronously right away,
+ * run the async detection check, then either show the banner or replay the
+ * original action. Blocking must happen BEFORE the await: an async listener
+ * doesn't pause event dispatch, so calling preventDefault() only after an
+ * awaited fetch() resolves is too late — the page's own handler (or the
+ * browser's default action) has already run by then.
  *
  * ponytail: uses fetch() + MutationObserver — no bundler, no framework.
  */
 
-const DETECTION_URL = "http://localhost:8000/detect";
+let DETECTION_URL = "http://localhost:8000/detect";
 const BANNER_ID = "__dlp_banner__";
+
+chrome.runtime.sendMessage({ type: "GET_CONFIG" }, (cfg) => {
+  if (cfg && cfg.detectionUrl) DETECTION_URL = cfg.detectionUrl;
+});
 
 // ── Banner ────────────────────────────────────────────────────────────────────
 
@@ -65,7 +75,8 @@ async function checkText(text) {
     });
     return await resp.json();
   } catch {
-    // Detection service unreachable — fail open (don't block the user)
+    // Detection service unreachable — fail open (don't block the user).
+    // The popup's status dot is the only visible signal this happened.
     return { decision: "ALLOW", findings: [] };
   }
 }
@@ -84,17 +95,57 @@ function getPromptText() {
   return ta ? (ta.value || ta.innerText || "").trim() : "";
 }
 
+// ponytail: per-site selector heuristic, same brittleness caveat as
+// getPromptText() above — these four products redesign their send buttons
+// periodically; expect this list to need updates over time.
+function getSendButton() {
+  return document.querySelector(
+    'button[data-testid="send-button"], ' +
+    'button[aria-label="Send message" i], ' +
+    'button[aria-label*="Send" i], ' +
+    'form button[type="submit"]'
+  );
+}
+
+let _bypassing = false; // true while replaying an approved action
+
 async function handleBeforeSubmit(event) {
+  if (_bypassing) return;
   const text = getPromptText();
   if (!text) return;
 
+  // Block FIRST, synchronously — see file header for why this must happen
+  // before the async checkText() call, not after.
+  event.preventDefault();
+  event.stopImmediatePropagation();
+
   const result = await checkText(text);
   if (result.decision === "BLOCK" || result.decision === "REDACT") {
-    event.preventDefault();
-    event.stopImmediatePropagation();
     showBanner(result.findings);
-  } else {
-    removeBanner();
+    return;
+  }
+  removeBanner();
+  resubmit(event);
+}
+
+function resubmit(originalEvent) {
+  _bypassing = true;
+  try {
+    if (originalEvent.type === "keydown") {
+      originalEvent.target.dispatchEvent(new KeyboardEvent("keydown", {
+        key: "Enter", code: "Enter", keyCode: 13, which: 13,
+        bubbles: true, cancelable: true,
+      }));
+    } else if (originalEvent.type === "submit") {
+      const form = originalEvent.target;
+      if (typeof form.requestSubmit === "function") form.requestSubmit();
+      else form.submit();
+    } else {
+      // Click-to-send path — replay a click on the actual send button.
+      (getSendButton() || originalEvent.target).click();
+    }
+  } finally {
+    _bypassing = false;
   }
 }
 
@@ -112,6 +163,20 @@ document.addEventListener(
 );
 
 document.addEventListener("submit", handleBeforeSubmit, { capture: true });
+
+// Mouse-clicking a Send button often bypasses native form submission entirely
+// on React SPAs (an onClick handler calls fetch/XHR directly) — intercept
+// that path too, not just keydown/submit.
+document.addEventListener(
+  "click",
+  (e) => {
+    const btn = getSendButton();
+    if (btn && (e.target === btn || btn.contains(e.target))) {
+      handleBeforeSubmit(e);
+    }
+  },
+  { capture: true }
+);
 
 // Re-hook after SPA navigation replaces the DOM
 const observer = new MutationObserver(() => {

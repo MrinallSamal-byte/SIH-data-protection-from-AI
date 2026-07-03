@@ -11,14 +11,16 @@ Browser
   | (Manifest V3 extension intercepts prompts)
   v
 LLM Gateway  :8001  ─── POST /v1/chat/completions (OpenAI-compatible)
+  |  optional: Authorization: Bearer <key> -> caller role (GATEWAY_API_KEYS)
+  |  model validated against config.yaml's allowlist
   |
-  | pre_call: detect -> tokenize if REDACT
+  | pre_call: detect -> tokenize if REDACT (fails CLOSED if detection is down)
   v
 Detection Service  :8000  ─── POST /detect
   |
   +── Crown Jewels (stdlib re)
-  +── Secrets (regex + Shannon entropy)
-  +── PII (Microsoft Presidio + spaCy)
+  +── Secrets (regex + Shannon entropy: AWS/GitHub/Slack/Stripe/Google/Twilio/SendGrid/npm)
+  +── PII (Microsoft Presidio + spaCy: email/SSN/card/phone + Aadhaar/PAN/GSTIN)
   +── Proprietary Code (MinHash LSH + abstract tokenization)
   |
   v
@@ -31,12 +33,14 @@ Policy Engine  ─── BLOCK | REDACT | JUSTIFY | WARN | ALLOW
   v
 LiteLLM  ─── OpenAI / Ollama / other providers
   |
-  | post_call: unmask, scan response for leaks, audit
+  | post_call: unmask, scan response for leaks, audit (advisory-only, fails OPEN)
   v
 Audit Log (content-redacted: types only, never raw values)
 
-Ingestion Service  :8002  ─── indexes repos into MinHash LSH corpus
-Admin UI           :8003  ─── HTMX dashboard, crown jewels editor, role overrides
+Ingestion Service  :8002  ─── indexes repos, pushes chunks to detection's corpus over HTTP
+Admin UI           :8003  ─── HTMX dashboard; calls detection/gateway's /internal/* endpoints
+                               over HTTP (not a Python import) so writes reach the real
+                               running services — see "Shared state across services" below.
 ```
 
 ## Quick Start
@@ -53,6 +57,39 @@ Services:
 - Ingestion: http://localhost:8002
 - Admin UI: http://localhost:8003
 
+**Everything above works with zero additional config** (all auth is opt-in — see
+"Auth" below). Before running this anywhere reachable by more than your own
+machine, also set `INTERNAL_API_KEY`, `ADMIN_USERNAME`/`ADMIN_PASSWORD`, and
+`GATEWAY_API_KEYS` in `.env`.
+
+## Shared state across services
+
+Admin's crown-jewel editor, role overrides, live event feed, and ingestion's
+corpus pushes all go over real HTTP to detection's/gateway's `/internal/*`
+endpoints now, instead of importing their Python modules directly. The
+previous direct-import approach only shared state when everything ran in one
+Python process (true for tests, **not** true for `docker-compose.yml`'s four
+separate containers) — see `AUDIT_FINDINGS.md` #1 for the full writeup.
+
+**Current limitation:** this makes the *current* topology (one instance per
+service) correct, but state (crown jewels, role overrides, the proprietary-
+code corpus, the audit log) still lives in each service's own process memory.
+Running more than one replica of detection, for example, would need a shared
+store (Redis, a database) behind these same endpoints — the endpoints
+themselves wouldn't need to change, just what's behind them.
+
+## Auth (all opt-in, off by default)
+
+| What | Env var | Protects |
+|------|---------|----------|
+| Internal endpoints | `INTERNAL_API_KEY` | `/internal/*` on detection & gateway (crown jewels, role overrides, corpus, audit events) |
+| Admin dashboard | `ADMIN_USERNAME` + `ADMIN_PASSWORD` | The whole admin UI (HTTP Basic) |
+| Gateway callers | `GATEWAY_API_KEYS` (`key:role,key2:role2`) | `/v1/chat/completions` — also the only way the admin UI's per-role policy overrides become reachable from real traffic |
+
+Each is independently off until configured, so a fresh clone/demo works
+immediately; set all three with the same `INTERNAL_API_KEY` across every
+service before this is reachable by anyone else.
+
 ## Ingest a Repo
 
 ```bash
@@ -63,19 +100,27 @@ curl -X POST http://localhost:8002/ingest -H 'Content-Type: application/json' \
 ## Browser Extension
 
 Load `extension/` as an unpacked Chrome/Edge extension. It intercepts prompts
-on ChatGPT, Gemini, Claude.ai, and Copilot before they are submitted.
+on ChatGPT, Gemini, Claude.ai, and Copilot before they are submitted — see
+`extension/README.md` for a fixed timing bug worth understanding before
+touching `content.js` (short version: an `async` handler that awaits a
+network check *before* calling `preventDefault()` doesn't actually block
+anything, because the event finishes dispatching before the check resolves).
 
 ## Run Tests
 
 ```bash
 python -m pytest
+python detection/eval.py   # precision/recall/FPR on a labeled set; fails if FPR > 20%
 ```
+
+Both now also run automatically on every push via GitHub Actions (`.github/workflows/ci.yml`).
 
 ## Threat Model
 
 ### What this protects against
 - Developers accidentally pasting secrets (API keys, tokens, certificates) into AI chat
-- Employees sending PII (email, SSN, credit card) to unsanctioned AI endpoints
+- Employees sending PII — email, SSN, credit card, or India-specific identifiers
+  (Aadhaar, PAN, GSTIN) — to unsanctioned AI endpoints
 - Copying proprietary code (algorithms, internal APIs) into public AI services
 - Unapproved use of unsanctioned AI domains
 
@@ -94,6 +139,13 @@ python -m pytest
   URLs, long base64 blobs); tune `SECRET_ENTROPY_THRESHOLD`
 - Model-generated leaks in responses: `post_call` scans and **logs** them for
   audit but does not block or alter the response (advisory only)
+- Browser-extension submissions that outrun its ~350ms debounced background
+  check (e.g. pasting and immediately hitting Enter) — that one submission
+  fails open; see `extension/README.md` "Known limitations"
+- Running more than one replica of any single service (see "Shared state
+  across services" above)
+- GSTIN's own checksum digit is not validated (regex/structure only) — see
+  `detection/README.md`
 
 ### Non-Goals
 - This system is NOT a substitute for proper data classification and access controls
@@ -113,6 +165,9 @@ Key settings:
 - `TOKEN_HMAC_KEY` — secret for deriving stable redaction tokens (set in production)
 - `LOG_RETENTION_HOURS` — audit retention window, enforced in-memory **and** on disk (default: 72)
 - `SECRET_ENTROPY_THRESHOLD` — entropy cutoff for unstructured secret detection (default: 4.5)
+- `SPACY_MODEL` — spaCy model for PII's NER recognizers (default: `en_core_web_sm`; set to
+  `blank` to run pattern-only, e.g. offline/CI — see `detection/README.md`)
+- `INTERNAL_API_KEY`, `ADMIN_USERNAME`/`ADMIN_PASSWORD`, `GATEWAY_API_KEYS` — see "Auth" above
 
 **Destination semantics:** the detection API takes a `destination`. On
 `sanctioned` (the gateway) a PII/secret hit is `REDACT`ed in-line; on `external`
