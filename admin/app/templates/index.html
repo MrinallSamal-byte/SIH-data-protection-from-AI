@@ -4,36 +4,45 @@
 {% block content %}
 <div class="row">
   <div class="col">
-    <section>
-      <h2>Index Status</h2>
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Index Status</h2>
+        <span class="panel-tag">Corpus</span>
+      </div>
       <div id="status-box"
            hx-get="/fragment/status"
            hx-trigger="load, every 10s"
-           hx-swap="innerHTML">Loading...</div>
+           hx-swap="innerHTML">Loading…</div>
     </section>
 
-    <section>
-      <h2>Crown Jewels</h2>
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Crown Jewels</h2>
+        <span class="panel-tag" id="crown-count">{{ crown_terms | length }} protected</span>
+      </div>
       <ul id="crown-list">
         {% for term in crown_terms %}
         <li>
           <code>{{ term }}</code>
           <form hx-delete="/api/crown/{{ term | urlencode }}"
                 hx-target="#crown-list" hx-swap="outerHTML">
-            <button type="submit">x</button>
+            <button type="submit">Remove</button>
           </form>
         </li>
         {% endfor %}
       </ul>
-      <form hx-post="/api/crown"
+      <form class="add-form" hx-post="/api/crown"
             hx-target="#crown-list" hx-swap="outerHTML">
-        <input type="text" name="term" placeholder="new term" required>
+        <input type="text" name="term" placeholder="hostname, codename, customer_id…" required>
         <button type="submit">Add</button>
       </form>
     </section>
 
-    <section>
-      <h2>Role Overrides</h2>
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Role Overrides</h2>
+        <span class="panel-tag">Policy</span>
+      </div>
       <table>
         <thead><tr><th>Role</th><th>From</th><th>To</th><th></th></tr></thead>
         <tbody id="role-table">
@@ -46,7 +55,7 @@
               <td>
                 <form hx-delete="/api/roles/{{ role | urlencode }}/{{ from_d | urlencode }}"
                       hx-target="#role-table" hx-swap="outerHTML">
-                  <button type="submit">x</button>
+                  <button type="submit">Remove</button>
                 </form>
               </td>
             </tr>
@@ -56,13 +65,13 @@
           {% endfor %}
         </tbody>
       </table>
-      <form hx-post="/api/roles"
-            hx-target="#role-table" hx-swap="outerHTML" style="margin-top:0.5rem">
+      <form class="roles-form" hx-post="/api/roles"
+            hx-target="#role-table" hx-swap="outerHTML">
         <input type="text" name="role" placeholder="role name" required>
         <select name="from_decision">
           <option>REDACT</option><option>JUSTIFY</option><option>WARN</option>
         </select>
-        &rarr;
+        <span class="arrow">&rarr;</span>
         <select name="to_decision">
           <option>ALLOW</option><option>WARN</option><option>JUSTIFY</option><option>REDACT</option>
         </select>
@@ -72,12 +81,15 @@
   </div>
 
   <div class="col">
-    <section>
-      <h2>Live Event Feed</h2>
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Live Event Feed</h2>
+        <span class="panel-tag">Last 20 · polling 5s</span>
+      </div>
       <div id="event-feed"
            hx-get="/fragment/events"
            hx-trigger="load, every 5s"
-           hx-swap="innerHTML">Loading...</div>
+           hx-swap="innerHTML">Loading…</div>
     </section>
   </div>
 </div>

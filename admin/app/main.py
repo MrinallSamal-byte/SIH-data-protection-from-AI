@@ -18,6 +18,7 @@ import httpx
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 log = logging.getLogger(__name__)
@@ -107,9 +108,11 @@ def index_status() -> dict:
 
 
 _TEMPLATES_DIR = Path(__file__).parent / "templates"
+_STATIC_DIR = Path(__file__).parent / "static"
 templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
 
 app = FastAPI(title="DLP Admin UI", dependencies=[Depends(require_admin_auth)])
+app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -151,13 +154,18 @@ def fragment_events():
 # ── Crown jewels API ──────────────────────────────────────────────────────────
 
 def _crown_list_html() -> str:
+    terms = get_crown_terms()
     items = "".join(
         f'<li><code>{_html(t)}</code> '
         f'<form hx-delete="/api/crown/{_url(t)}" hx-target="#crown-list" hx-swap="outerHTML">'
-        f'<button type="submit">x</button></form></li>'
-        for t in get_crown_terms()
+        f'<button type="submit">Remove</button></form></li>'
+        for t in terms
     )
-    return f'<ul id="crown-list">{items}</ul>'
+    # hx-swap-oob updates the panel's live count out-of-band — it lives outside
+    # #crown-list (the primary hx-target) so it would otherwise go stale after
+    # every add/remove until the next full page load.
+    count = f'<span id="crown-count" class="panel-tag" hx-swap-oob="true">{len(terms)} protected</span>'
+    return f'<ul id="crown-list">{items}</ul>{count}'
 
 
 @app.post("/api/crown", response_class=HTMLResponse)
@@ -190,7 +198,7 @@ def _role_table_html() -> str:
                 f'<td>{_badge(to_d)}</td>'
                 f'<td><form hx-delete="/api/roles/{role_path}/{from_path}" '
                 f'hx-target="#role-table" hx-swap="outerHTML">'
-                f'<button type="submit">x</button></form></td></tr>'
+                f'<button type="submit">Remove</button></form></td></tr>'
             )
     if not rows:
         rows = '<tr><td colspan="4"><em>No overrides configured</em></td></tr>'
