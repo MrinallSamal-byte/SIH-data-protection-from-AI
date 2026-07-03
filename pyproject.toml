@@ -2,3 +2,6 @@
 testpaths = ["detection/tests", "gateway/tests", "extension/tests", "ingestion/tests", "admin/tests", "e2e"]
 pythonpath = ["."]
 asyncio_mode = "auto"
+
+[tool.vercel]
+entrypoint = "vercel_app.main:app"

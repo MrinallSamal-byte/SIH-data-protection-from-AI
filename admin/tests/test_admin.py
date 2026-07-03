@@ -199,3 +199,25 @@ def test_role_override_cannot_downgrade_block():
         assert decision == "BLOCK"
     finally:
         remove_role_override("any_role", "BLOCK")
+
+
+def test_fragment_events_escapes_event_values(client, fake_services):
+    fake_services.events.append({
+        "request_id": "<script>alert(1)</script>",
+        "stage": "<b>pre</b>",
+        "decision": "<img src=x onerror=alert(1)>",
+        "finding_types": ["<script>bad()</script>"],
+    })
+    r = client.get("/fragment/events")
+    assert r.status_code == 200
+    assert "<script>" not in r.text
+    assert "<b>pre</b>" not in r.text
+    assert "&lt;b&gt;pre&lt;/b&gt;" in r.text
+    assert "&lt;script&gt;bad()&lt;/script&gt;" in r.text
+
+
+def test_crown_fragment_escapes_added_term(client):
+    r = client.post("/api/crown", data={"term": "<script>alert(1)</script>"})
+    assert r.status_code == 200
+    assert "<script>" not in r.text
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in r.text

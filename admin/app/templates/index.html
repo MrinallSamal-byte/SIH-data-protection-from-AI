@@ -44,7 +44,7 @@
               <td><span class="badge {{ from_d }}">{{ from_d }}</span></td>
               <td><span class="badge {{ to_d }}">{{ to_d }}</span></td>
               <td>
-                <form hx-delete="/api/roles/{{ role }}/{{ from_d }}"
+                <form hx-delete="/api/roles/{{ role | urlencode }}/{{ from_d | urlencode }}"
                       hx-target="#role-table" hx-swap="outerHTML">
                   <button type="submit">x</button>
                 </form>

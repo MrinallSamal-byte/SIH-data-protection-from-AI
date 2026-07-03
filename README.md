@@ -62,6 +62,22 @@ Services:
 machine, also set `INTERNAL_API_KEY`, `ADMIN_USERNAME`/`ADMIN_PASSWORD`, and
 `GATEWAY_API_KEYS` in `.env`.
 
+## Vercel Deployment
+
+Vercel uses the explicit FastAPI entrypoint in `pyproject.toml`:
+`vercel_app.main:app`. That wrapper exposes the existing detection, gateway,
+ingestion, and admin routes from one ASGI app for Vercel, while the Docker
+Compose setup still runs them as separate services.
+
+Set these Vercel environment variables before exposing a production deployment:
+- `INTERNAL_API_KEY`: shared service-to-service key for `/internal/*` routes
+- `ADMIN_USERNAME` and `ADMIN_PASSWORD`: protects the admin dashboard
+- `TOKEN_HMAC_KEY`: strong secret for stable redaction tokens
+- `GATEWAY_API_KEYS`: caller API keys and roles for `/v1/chat/completions`
+- `OPENAI_API_KEY` or another LiteLLM provider configuration used by `gateway/config.yaml`
+- `SELF_BASE_URL`: optional fallback like `https://your-app.vercel.app` if Vercel system env vars are disabled
+- `SPACY_MODEL=blank`: recommended on Vercel unless you package a spaCy model, because the Dockerfile model download is not used by Vercel's Python build
+
 ## Shared state across services
 
 Admin's crown-jewel editor, role overrides, live event feed, and ingestion's

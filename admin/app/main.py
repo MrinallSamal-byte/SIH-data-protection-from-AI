@@ -10,8 +10,9 @@ from __future__ import annotations
 import logging
 import os
 import secrets as _secrets
+from html import escape
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 import httpx
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
@@ -30,6 +31,7 @@ ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 
 _INTERNAL_HEADERS = {"X-Internal-Key": INTERNAL_API_KEY} if INTERNAL_API_KEY else {}
 _security = HTTPBasic(auto_error=False)
+_VALID_BADGE_CLASSES = {"ALLOW", "WARN", "JUSTIFY", "REDACT", "BLOCK"}
 
 
 def require_admin_auth(credentials: HTTPBasicCredentials | None = Depends(_security)) -> None:
@@ -57,6 +59,20 @@ def _call(method: str, base_url: str, path: str, default, **kwargs):
     except (httpx.HTTPError, ValueError) as exc:
         log.warning("Call to %s%s failed: %s", base_url, path, exc)
         return default
+
+
+def _html(value: object) -> str:
+    return escape(str(value), quote=True)
+
+
+def _url(value: object) -> str:
+    return quote(str(value), safe="")
+
+
+def _badge(decision: object) -> str:
+    label = str(decision)
+    class_name = label if label in _VALID_BADGE_CLASSES else "WARN"
+    return f'<span class="badge {class_name}">{_html(label)}</span>'
 
 
 def get_crown_terms() -> list[str]:
@@ -119,10 +135,10 @@ def fragment_events():
     if not events:
         return HTMLResponse("<em>No events yet</em>")
     rows = "".join(
-        f'<tr><td>{e["request_id"][:8]}</td>'
-        f'<td>{e["stage"]}</td>'
-        f'<td><span class="badge {e["decision"]}">{e["decision"]}</span></td>'
-        f'<td>{", ".join(e["finding_types"]) or "-"}</td></tr>'
+        f'<tr><td>{_html(str(e.get("request_id", ""))[:8])}</td>'
+        f'<td>{_html(e.get("stage", ""))}</td>'
+        f'<td>{_badge(e.get("decision", ""))}</td>'
+        f'<td>{", ".join(_html(t) for t in e.get("finding_types", [])) or "-"}</td></tr>'
         for e in events
     )
     return HTMLResponse(
@@ -136,8 +152,8 @@ def fragment_events():
 
 def _crown_list_html() -> str:
     items = "".join(
-        f'<li><code>{t}</code> '
-        f'<form hx-delete="/api/crown/{t}" hx-target="#crown-list" hx-swap="outerHTML">'
+        f'<li><code>{_html(t)}</code> '
+        f'<form hx-delete="/api/crown/{_url(t)}" hx-target="#crown-list" hx-swap="outerHTML">'
         f'<button type="submit">x</button></form></li>'
         for t in get_crown_terms()
     )
@@ -146,7 +162,9 @@ def _crown_list_html() -> str:
 
 @app.post("/api/crown", response_class=HTMLResponse)
 def add_crown(term: str = Form(...)):
-    reload_terms(get_crown_terms() + [term.strip()])
+    clean_term = term.strip()
+    if clean_term:
+        reload_terms(get_crown_terms() + [clean_term])
     return HTMLResponse(_crown_list_html())
 
 
@@ -164,11 +182,13 @@ def _role_table_html() -> str:
     rows = ""
     for role, ov in overrides.items():
         for from_d, to_d in ov.items():
+            role_path = _url(role)
+            from_path = _url(from_d)
             rows += (
-                f'<tr><td>{role}</td>'
-                f'<td><span class="badge {from_d}">{from_d}</span></td>'
-                f'<td><span class="badge {to_d}">{to_d}</span></td>'
-                f'<td><form hx-delete="/api/roles/{role}/{from_d}" '
+                f'<tr><td>{_html(role)}</td>'
+                f'<td>{_badge(from_d)}</td>'
+                f'<td>{_badge(to_d)}</td>'
+                f'<td><form hx-delete="/api/roles/{role_path}/{from_path}" '
                 f'hx-target="#role-table" hx-swap="outerHTML">'
                 f'<button type="submit">x</button></form></td></tr>'
             )
