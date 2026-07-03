@@ -43,7 +43,17 @@ def _configure_vercel_service_urls() -> None:
             os.environ[name] = base_url
 
 
+def _configure_vercel_spacy_model() -> None:
+    """Default to pattern-only PII detection on Vercel unless SPACY_MODEL is
+    explicitly set. Docker has an explicit `spacy download` build step; Vercel
+    doesn't, and a serverless function's runtime filesystem/network isn't a
+    safe place to lazily download a model on cold start."""
+    if os.environ.get("VERCEL") and not os.environ.get("SPACY_MODEL"):
+        os.environ["SPACY_MODEL"] = "blank"
+
+
 _configure_vercel_service_urls()
+_configure_vercel_spacy_model()
 
 from admin.app.main import app as admin_app  # noqa: E402
 from admin.app.main import require_admin_auth  # noqa: E402

@@ -64,10 +64,15 @@ machine, also set `INTERNAL_API_KEY`, `ADMIN_USERNAME`/`ADMIN_PASSWORD`, and
 
 ## Vercel Deployment
 
-Vercel uses the explicit FastAPI entrypoint in `pyproject.toml`:
-`vercel_app.main:app`. That wrapper exposes the existing detection, gateway,
-ingestion, and admin routes from one ASGI app for Vercel, while the Docker
-Compose setup still runs them as separate services.
+`api/index.py` re-exports the ASGI app from `vercel_app/main.py` — Vercel's
+Python runtime auto-detects any `app` object under `api/` as a serverless
+function; `vercel.json` rewrites every path to it. That wrapper combines the
+existing detection, gateway, ingestion, and admin routes into one ASGI app for
+Vercel, while the Docker Compose setup still runs them as four separate
+services. `pyproject.toml` has a real PEP 621 `[project]` table (name,
+`requires-python`, `dependencies` mirroring `requirements.txt`) so Vercel's
+`uv lock` step can resolve dependencies — keep both files in sync if you add
+a package.
 
 Set these Vercel environment variables before exposing a production deployment:
 - `INTERNAL_API_KEY`: shared service-to-service key for `/internal/*` routes
@@ -76,7 +81,19 @@ Set these Vercel environment variables before exposing a production deployment:
 - `GATEWAY_API_KEYS`: caller API keys and roles for `/v1/chat/completions`
 - `OPENAI_API_KEY` or another LiteLLM provider configuration used by `gateway/config.yaml`
 - `SELF_BASE_URL`: optional fallback like `https://your-app.vercel.app` if Vercel system env vars are disabled
-- `SPACY_MODEL=blank`: recommended on Vercel unless you package a spaCy model, because the Dockerfile model download is not used by Vercel's Python build
+- `SPACY_MODEL`: defaults to `blank` automatically when `VERCEL` is set (no
+  Docker-style `spacy download` build step exists here, and downloading a
+  model at cold start isn't reliable) — override explicitly if you package a
+  real spaCy model into the deployment yourself
+
+**Serverless statelessness:** unlike docker-compose's long-lived containers, a
+Vercel function instance can be recycled between requests. Crown jewels, role
+overrides, the audit-event buffer, and the ingested proprietary-code corpus
+all still live in each instance's process memory (see "Shared state across
+services" below) — on Vercel that means they can reset on a cold start, not
+just "per container." Fine for a demo; for a real deployment, the state needs
+to move behind the `/internal/*` endpoints into something durable (Redis, a
+database) — the endpoints themselves wouldn't need to change.
 
 ## Shared state across services
 
