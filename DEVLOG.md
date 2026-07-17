@@ -5,3 +5,4 @@
 - 2026-07-11: Quick skim of the recent work to make sure the notes are still accurate.
 - 2026-07-14: Reviewed my todo list for this project and trimmed it down to the essentials.
 - 2026-07-15: Read through the latest notes and trimmed anything already handled.
+- 2026-07-17: Reviewed the project's open questions and closed a couple of them mentally.
