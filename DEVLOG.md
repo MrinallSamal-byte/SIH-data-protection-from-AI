@@ -6,3 +6,4 @@
 - 2026-07-14: Reviewed my todo list for this project and trimmed it down to the essentials.
 - 2026-07-15: Read through the latest notes and trimmed anything already handled.
 - 2026-07-17: Reviewed the project's open questions and closed a couple of them mentally.
+- 2026-07-21: Took stock of what is done and what is still open in this repo.
