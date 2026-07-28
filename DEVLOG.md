@@ -7,3 +7,4 @@
 - 2026-07-15: Read through the latest notes and trimmed anything already handled.
 - 2026-07-17: Reviewed the project's open questions and closed a couple of them mentally.
 - 2026-07-21: Took stock of what is done and what is still open in this repo.
+- 2026-07-28: Looked over the recent diff and wrote down one small thing to double-check.
