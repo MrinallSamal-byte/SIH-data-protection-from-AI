@@ -9,3 +9,4 @@
 - 2026-07-21: Took stock of what is done and what is still open in this repo.
 - 2026-07-28: Looked over the recent diff and wrote down one small thing to double-check.
 - 2026-07-31: Checked the build steps locally; everything behaved as expected.
+- 2026-08-01: Spent a moment listing what to verify before the next release.
