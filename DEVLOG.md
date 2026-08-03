@@ -10,3 +10,4 @@
 - 2026-07-28: Looked over the recent diff and wrote down one small thing to double-check.
 - 2026-07-31: Checked the build steps locally; everything behaved as expected.
 - 2026-08-01: Spent a moment listing what to verify before the next release.
+- 2026-08-03: Looked at how similar small projects structure their docs for ideas.
