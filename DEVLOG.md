@@ -12,3 +12,4 @@
 - 2026-08-01: Spent a moment listing what to verify before the next release.
 - 2026-08-03: Looked at how similar small projects structure their docs for ideas.
 - 2026-08-05: Kept things short today: just a review pass and a note for next time.
+- 2026-09-29: Quick planning pass: broke the next bit of work into smaller steps.
